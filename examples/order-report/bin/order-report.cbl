@@ -24,7 +24,12 @@
        01 LINE-TOTAL        PIC S9(9)V99.
        01 GRAND-TOTAL       PIC S9(9)V99 VALUE 0.
        01 SHOW-QTY          PIC ZZZZ9.
-       01 SHOW-MONEY        PIC $$$,$$$,$$9.99.
+      *> Not PIC $$$,$$$,$$9.99: in gcobol 16.2 a floating currency
+      *> sign stops floating after the program CALLs anything.
+       01 MONEY-ED          PIC ZZZ,ZZZ,ZZ9.99.
+       01 SHOW-MONEY        PIC X(14).
+       01 MONEY-AMT         PIC S9(9)V99.
+       01 M                 PIC 99.
        01 SKU               PIC X(10).
        01 PREFIX            PIC X(40).
        PROCEDURE DIVISION.
@@ -100,9 +105,22 @@
                COMPUTE LINE-TOTAL = QTY * PRICE
                ADD LINE-TOTAL TO GRAND-TOTAL
                MOVE QTY TO SHOW-QTY
-               MOVE LINE-TOTAL TO SHOW-MONEY
+               MOVE LINE-TOTAL TO MONEY-AMT
+               PERFORM FORMAT-MONEY
                DISPLAY "  " SKU SHOW-QTY " x " SHOW-MONEY
            END-PERFORM
-           MOVE GRAND-TOTAL TO SHOW-MONEY
+           MOVE GRAND-TOTAL TO MONEY-AMT
+           PERFORM FORMAT-MONEY
            DISPLAY "TOTAL" SHOW-MONEY
            STOP RUN.
+
+      *> MONEY-AMT as "       $349.99", the dollar sign before the
+      *> first digit.
+       FORMAT-MONEY.
+           MOVE MONEY-AMT TO MONEY-ED
+           MOVE MONEY-ED TO SHOW-MONEY
+           MOVE 1 TO M
+           PERFORM UNTIL M > 13 OR SHOW-MONEY(M + 1:1) NOT = SPACE
+               ADD 1 TO M
+           END-PERFORM
+           MOVE "$" TO SHOW-MONEY(M:1).
