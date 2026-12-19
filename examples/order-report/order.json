@@ -1,0 +1,9 @@
+{
+  "customer": "Initech",
+  "date": "2026-12-19",
+  "lines": [
+    {"sku": "TPS-COVER", "qty": 500, "price": 0.12},
+    {"sku": "STAPLER-R", "qty": 1, "price": 1.5e1},
+    {"sku": "PRINTER", "qty": 1, "price": 349.99}
+  ]
+}

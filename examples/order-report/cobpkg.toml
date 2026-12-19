@@ -1,0 +1,8 @@
+[package]
+name = "order-report"
+version = "0.1.0"
+description = "cobpkg example: read a JSON order with cobstd and print an invoice"
+format = "fixed"
+
+[dependencies]
+cobstd = { git = "https://github.com/iladin/cobstd", version = "^0.1" }
