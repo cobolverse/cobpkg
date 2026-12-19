@@ -15,8 +15,8 @@ jobs:
           - name: GnuCOBOL 3.1 (Ubuntu 24.04)
             image: ubuntu:24.04
             packages: gnucobol3
-          - name: GnuCOBOL 3.2 + gcobol 16 (Ubuntu 26.04)
-            image: ubuntu:26.04
+          - name: GnuCOBOL 3.2 + gcobol 16.2 (Ubuntu 26.10)
+            image: ubuntu:26.10
             packages: gnucobol3 gcobol-16
     steps:
       - name: Install
@@ -30,7 +30,7 @@ jobs:
   example:
     name: order-report on ${{ matrix.compiler }}
     runs-on: ubuntu-latest
-    container: ubuntu:26.04
+    container: ubuntu:26.10
     strategy:
       fail-fast: false
       matrix:

@@ -158,6 +158,6 @@ python3 -m unittest discover -s tests -v
 
 The suite builds real SHA-1 and SHA-256 git repositories as fixtures and, when
 `cobc` or `gcobol` is installed, compiles and runs programs against them. CI
-runs it on GnuCOBOL 3.1 (Ubuntu 24.04), GnuCOBOL 3.2 and gcobol 16
-(Ubuntu 26.04), and builds `examples/order-report` against the published
+runs it on GnuCOBOL 3.1 (Ubuntu 24.04), GnuCOBOL 3.2 and gcobol 16.2
+(Ubuntu 26.10), and builds `examples/order-report` against the published
 [cobstd](https://github.com/iladin/cobstd).
