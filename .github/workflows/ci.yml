@@ -24,7 +24,11 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3 ca-certificates ${{ matrix.packages }}
       - uses: actions/checkout@v4
-      - name: Unit tests (SHA-1 and SHA-256 git fixtures, real compiles)
+      - name: Get cutlass
+        run: git clone --depth 1 https://github.com/iladin/cutlass /tmp/cutlass
+      - name: Unit tests (SHA-1 and SHA-256 git fixtures, real compiles, cutlass)
+        env:
+          CUTLASS: /tmp/cutlass/cutlass.py
         run: python3 -m unittest discover -s tests -v
 
   example:

@@ -7,7 +7,7 @@ One file, Python 3.11+ standard library only. See README.md.
     cobpkg add cobstd --git https://github.com/iladin/cobstd --version ^0.1
     cobpkg build                # resolve, lock, fetch, compile
     cobpkg run                  # build and run bin/<name>.cbl
-    cobpkg test                 # build and run tests/*.cbl
+    cobpkg test                 # build and run tests/*.cbl and tests/*.cut
 
 Copybooks a package exports from copy/ are used as `COPY name OF package.`
 and always resolve to the version recorded in cobpkg.lock.
@@ -30,7 +30,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 MANIFEST = "cobpkg.toml"
 LOCKFILE = "cobpkg.lock"
@@ -715,6 +715,9 @@ def run_cmd(cmd: list[str], verbose: bool) -> None:
         print(out, file=sys.stderr)
 
 
+OBJ_SOURCES: dict[Path, Path] = {}
+
+
 def topo(pkgs: dict[str, Locked], root: str) -> list[str]:
     order, seen = [], set()
 
@@ -761,6 +764,7 @@ def build_libs(m: Manifest, pkgs: dict[str, Locked], comp: Compiler, profile: st
             obj.parent.mkdir(parents=True, exist_ok=True)
             run_cmd(comp.compile_obj(s, obj, pm.fmt, incs, pm.flags(comp.name)), verbose)
             objs.append(obj)
+            OBJ_SOURCES[obj] = s.resolve()
     return objs, inc + ([m.copy_dir] if m.copy_dir.is_dir() else [])
 
 
@@ -933,8 +937,10 @@ def cmd_test(args):
     m, pkgs, comp, objs, incs = cmd_build(args, with_dev=True)
     tdir = m.root / "tests"
     tests = sorted(p for p in tdir.glob("*") if p.suffix in SRC_EXTS) if tdir.is_dir() else []
+    suites = sorted(tdir.rglob("*.cut")) if tdir.is_dir() else []
     if args.filter:
         tests = [t for t in tests if args.filter in t.stem]
+        suites = [t for t in suites if args.filter in t.stem]
     passed = failed = 0
     results = []
     for t in tests:
@@ -973,13 +979,116 @@ def cmd_test(args):
             if args.verbose and out.strip():
                 print(indent(out.rstrip()))
         results.append((t.stem, why is None, why or out, dt))
-    print(f"\n{len(tests)} tests [{comp.name}]: {passed} passed, {failed} failed")
+    if tests:
+        print(f"\n{len(tests)} tests [{comp.name}]: {passed} passed, {failed} failed")
+    junit_parts = []
+    cut_failed = False
+    if suites:
+        cut_failed = run_cutlass(m, comp, objs, incs, suites, args, junit_parts)
     if args.junit:
-        write_junit(Path(args.junit), m.name, comp.name, results)
-    if failed or (not tests and not args.allow_empty):
-        if not tests:
-            print("no tests found in tests/")
+        write_junit(Path(args.junit), m.name, comp.name, results, junit_parts)
+    if failed or cut_failed or (not tests and not suites and not args.allow_empty):
+        if not tests and not suites:
+            print("no tests found in tests/ (*.cbl programs or *.cut cutlass suites)")
         sys.exit(1)
+
+
+# --------------------------------------------------------------------------
+# cutlass suites (tests/*.cut): https://github.com/iladin/cutlass
+# --------------------------------------------------------------------------
+
+CUTLASS_GIT = "https://github.com/iladin/cutlass"
+
+
+def find_cutlass(m: Manifest, args) -> list[str]:
+    """The command that runs cutlass: --cutlass, $CUTLASS, [test] cutlass in
+    the manifest, cutlass on PATH, or else iladin/cutlass fetched into the
+    git cache."""
+    py = [sys.executable or "python3"]
+    given = getattr(args, "cutlass", None) or os.environ.get("CUTLASS")
+    if given:
+        p = Path(given)
+        return py + [str(p)] if p.suffix == ".py" else shlex.split(given)
+    spec = m.data.get("test", {}).get("cutlass")
+    if isinstance(spec, str):
+        p = (m.root / spec).resolve()
+        if not p.is_file():
+            die(f"[test] cutlass = {spec!r}: no such file")
+        return py + [str(p)]
+    if spec is None:
+        for name in ("cutlass", "cutlass.py"):
+            w = shutil.which(name)
+            if w:
+                return py + [w] if w.endswith(".py") else [w]
+        spec = {"git": CUTLASS_GIT}
+    if not isinstance(spec, dict) or not spec.get("git"):
+        die("[test] cutlass must be a path, or { git = URL, rev / tag / branch = ... }")
+    db = GitDb(spec["git"], offline=getattr(args, "offline", False))
+    ref = (f"refs/tags/{spec['tag']}" if spec.get("tag") else spec.get("rev")
+           or (f"refs/heads/{spec['branch']}" if spec.get("branch") else "HEAD"))
+    if not (ref == spec.get("rev") and db.has(ref)):
+        db.ensure()
+    rev = db.rev_parse(ref)
+    tool = db.checkout(rev) / "cutlass.py"
+    if not tool.is_file():
+        die(f"{spec['git']} @ {rev[:12]} has no cutlass.py")
+    status("Using", f"cutlass ({norm_url(spec['git'])}#{rev[:12]})")
+    return py + [str(tool)]
+
+
+def suite_program(suite: Path) -> Path | None:
+    """The program a .cut suite tests: its PROGRAM line, or NAME.cbl/.cob."""
+    for line in suite.read_text(errors="replace").splitlines():
+        mt = re.match(r'^\s*PROGRAM\s+["\']([^"\']+)["\']', line, re.I)
+        if mt:
+            return (suite.parent / mt.group(1)).resolve()
+    for ext in SRC_EXTS:
+        p = suite.with_suffix(ext)
+        if p.is_file():
+            return p.resolve()
+    return None
+
+
+def run_cutlass(m: Manifest, comp: Compiler, objs: list[Path], incs: list[Path], suites: list[Path],
+                args, junit_parts: list[Path]) -> bool:
+    """Run each suite with cutlass, linking every compiled src/ object except
+    the program under test (cutlass compiles that one itself). Returns True if
+    anything failed."""
+    cmd0 = find_cutlass(m, args)
+    env = dict(os.environ)
+    env["COBC" if comp.name == "gnucobol" else "GCOBOL"] = comp.exe
+    failed = False
+    outdir = m.root / "target" / comp.name / "cutlass"
+    outdir.mkdir(parents=True, exist_ok=True)
+    for suite in suites:
+        prog = suite_program(suite)
+        link_objs = [o for o in objs if OBJ_SOURCES.get(o) != prog]
+        if comp.name == "gnucobol":
+            # cutlass puts these flags before the program, and cobc -x makes
+            # its first input the main program, so objects go to the linker
+            extra = ["-fstatic-call"] + m.flags(comp.name) + [a for o in link_objs for a in ("-Q", str(o))]
+        else:
+            # gcobol: -main names the next source file's program as main
+            extra = m.flags(comp.name) + [str(o) for o in link_objs] + ["-main"]
+        flag = "--cobc-flags" if comp.name == "gnucobol" else "--gcobol-flags"
+        cmd = cmd0 + [str(suite), "-c", comp.name, f"{flag}={shlex.join(extra)}",
+                      "--timeout", str(args.timeout)]
+        for d in incs:
+            cmd += ["-I", str(d)]
+        if m.fmt in ("fixed", "free"):
+            cmd += ["--format", m.fmt]
+        if args.junit:
+            part = outdir / (suite.stem + ".xml")
+            cmd += ["--junit", str(part)]
+            junit_parts.append(part)
+        if args.verbose:
+            cmd.append("-v")
+            print("  $ " + shlex.join(cmd), file=sys.stderr)
+        sys.stdout.flush()
+        r = subprocess.run(cmd, cwd=m.root, env=env)
+        if r.returncode != 0:
+            failed = True
+    return failed
 
 
 def norm_out(s: str) -> list[str]:
@@ -995,19 +1104,30 @@ def indent(s: str, n=8) -> str:
     return "\n".join(" " * n + l for l in s.splitlines())
 
 
-def write_junit(path: Path, suite: str, comp: str, results):
-    from xml.sax.saxutils import escape, quoteattr
-    fails = sum(1 for r in results if not r[1])
-    lines = [f'<?xml version="1.0" encoding="UTF-8"?>',
-             f'<testsuite name={quoteattr(suite + " [" + comp + "]")} tests="{len(results)}" failures="{fails}">']
-    for name, ok, msg, dt in results:
-        lines.append(f'  <testcase classname={quoteattr(suite)} name={quoteattr(name)} time="{dt:.3f}">')
-        if not ok:
-            lines.append(f'    <failure message={quoteattr(msg.splitlines()[0] if msg else "failed")}>{escape(msg)}</failure>')
-        lines.append("  </testcase>")
-    lines.append("</testsuite>")
+def write_junit(path: Path, suite: str, comp: str, results, parts=()):
+    """One JUnit file: the tests/*.cbl suite plus every cutlass suite."""
+    import xml.etree.ElementTree as ET
+    root = ET.Element("testsuites")
+    if results:
+        fails = sum(1 for r in results if not r[1])
+        ts = ET.SubElement(root, "testsuite", name=f"{suite} [{comp}]", tests=str(len(results)),
+                           failures=str(fails), errors="0")
+        for name, ok, msg, dt in results:
+            tc = ET.SubElement(ts, "testcase", classname=suite, name=name, time=f"{dt:.3f}")
+            if not ok:
+                f = ET.SubElement(tc, "failure", message=msg.splitlines()[0] if msg else "failed")
+                f.text = msg
+    for part in parts:
+        try:
+            other = ET.parse(part).getroot()
+        except (OSError, ET.ParseError):
+            continue
+        for ts in ([other] if other.tag == "testsuite" else other.findall("testsuite")):
+            root.append(ts)
+    for k in ("tests", "failures", "errors"):
+        root.set(k, str(sum(int(ts.get(k, "0")) for ts in root.findall("testsuite"))))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n")
+    ET.ElementTree(root).write(path, encoding="UTF-8", xml_declaration=True)
 
 
 def cmd_tree(args):
@@ -1118,11 +1238,12 @@ def main(argv=None):
     p.add_argument("--bin")
     p.add_argument("args", nargs=argparse.REMAINDER)
     p.set_defaults(fn=cmd_run)
-    p = common(sub.add_parser("test", help="build and run tests/*.cbl"), compile=True)
+    p = common(sub.add_parser("test", help="build and run tests/*.cbl and cutlass suites tests/*.cut"), compile=True)
     p.add_argument("filter", nargs="?")
     p.add_argument("--junit", metavar="FILE")
     p.add_argument("--timeout", type=float, default=60)
     p.add_argument("--allow-empty", action="store_true")
+    p.add_argument("--cutlass", metavar="PATH", help="cutlass.py to run tests/*.cut with (or $CUTLASS)")
     p.set_defaults(fn=cmd_test)
     common(sub.add_parser("tree", help="show the dependency tree")).set_defaults(fn=cmd_tree)
     common(sub.add_parser("metadata", help="print resolved packages and copybook paths as JSON")).set_defaults(fn=cmd_metadata)

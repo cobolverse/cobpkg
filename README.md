@@ -59,7 +59,8 @@ mypkg/
 ├── copy/            copybooks other packages use as COPY name OF mypkg
 ├── src/             subprograms, compiled and linked into every consumer
 ├── bin/             main programs: bin/report.cbl -> target/<compiler>/bin/report
-└── tests/           test programs: pass = exit 0 (+ matching NAME.out if present)
+└── tests/           NAME.cbl test programs: pass = exit 0 (+ matching NAME.out)
+                     NAME.cut cutlass suites: unit tests of any paragraph
 ```
 
 ### cobpkg.toml
@@ -83,6 +84,9 @@ fixtures = { path = "../fixtures" }
 [build]
 gnucobol-flags = ["-std=ibm"]
 gcobol-flags = ["-dialect", "ibm"]
+
+[test]                     # which cutlass runs tests/*.cut (optional)
+cutlass = { git = "https://github.com/iladin/cutlass", rev = "a47dd94048e5" }
 ```
 
 Each package compiles with its own `format` and flags, so a free-format
@@ -111,7 +115,7 @@ commit id. Builds reuse it, `cobpkg update [name]` moves it forward, and
 | `cobpkg update [NAME...]` | newest allowed versions |
 | `cobpkg build [-c gnucobol\|gcobol] [--bin NAME]` | compile `src/` of every package, link `bin/` |
 | `cobpkg run [--bin NAME] [-- ARGS]` | build and run |
-| `cobpkg test [FILTER] [--junit FILE]` | build and run `tests/*.cbl` |
+| `cobpkg test [FILTER] [--junit FILE] [--cutlass PATH]` | build and run `tests/*.cbl`, then `tests/*.cut` with cutlass |
 | `cobpkg tree` | the dependency tree |
 | `cobpkg metadata` | JSON: packages, commits, copybook paths, include dirs |
 | `cobpkg flags [include]` | `-I` flags for other tools |
@@ -122,6 +126,40 @@ Common flags: `--offline` (cache only), `--locked`, `--manifest-path DIR`,
 `-v` (show compiler commands). Set `COBPKG_COMPILER=gcobol` to change the
 default compiler, `COBC` / `GCOBOL` to pick the executables, and `COBPKG_HOME`
 (default `~/.cobpkg`) for the git cache.
+
+## Testing
+
+`cobpkg test` runs two kinds of test, after compiling every package's `src/`:
+
+- **`tests/NAME.cbl`** is a main program. It passes if it exits 0, prints no
+  line starting `FAIL`, and its output matches `tests/NAME.out` when that
+  file exists.
+- **`tests/NAME.cut`** is a [cutlass](https://github.com/iladin/cutlass) suite:
+  unit tests that `PERFORM` a program's own paragraphs and `EXPECT` its
+  `WORKING-STORAGE`, with no changes to the program.
+
+```cobol
+       TESTSUITE "STD-STR internals"
+       PROGRAM "../src/str.cbl"
+
+       TESTCASE "SPLIT keeps empty parts"
+           MOVE ",a,,b," TO STD-STR-TEXT
+           MOVE "," TO STD-STR-ARG
+           PERFORM SET-LENGTHS
+           PERFORM DO-SPLIT
+           EXPECT STD-STR-PART-COUNT TO BE 5
+```
+
+cobpkg gives cutlass the include tree, so `COPY x OF pkg` works in the program
+under test, and links every compiled `src/` object except the program under
+test itself, so its `CALL`s into dependencies resolve. `--junit FILE` writes one
+file with both kinds of test.
+
+cutlass comes from `--cutlass PATH`, then `$CUTLASS`, then `[test] cutlass` in
+the manifest (a path, or a git source pinned by `rev`, `tag` or `branch`), then
+`cutlass` on `PATH`, and otherwise the latest iladin/cutlass, fetched into the
+git cache. Pin a `rev` for reproducible CI. (cutlass's repository uses SHA-256
+object ids, which cobpkg fetches like any other.)
 
 ## Publishing a package
 

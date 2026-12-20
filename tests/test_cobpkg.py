@@ -378,8 +378,74 @@ class BuildTests(Fixture):
             self.assertEqual(out.strip(), want)
 
 
+class CutlassLookupTests(Fixture):
+    def test_manifest_git_pin_is_fetched(self):
+        tool = Repo(self.tmp, "cutlass")
+        (tool.dir / "cutlass.py").write_text("print('fake cutlass')\n")
+        sh("git", "add", "-A", cwd=tool.dir)
+        sh("git", "commit", "-q", "-m", "tool", cwd=tool.dir)
+        rev = sh("git", "rev-parse", "HEAD", cwd=tool.dir).strip()
+        p = self.app / "cobpkg.toml"
+        p.write_text(p.read_text() + f'\n[test]\ncutlass = {{ git = "{tool.url}", rev = "{rev}" }}\n')
+        m = cobpkg.load_manifest(self.app)
+        old = os.environ.pop("CUTLASS", None)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                cmd = cobpkg.find_cutlass(m, type("A", (), {"cutlass": None, "offline": False})())
+        finally:
+            if old:
+                os.environ["CUTLASS"] = old
+        self.assertTrue(cmd[-1].endswith("cutlass.py"))
+        self.assertIn(rev[:16], cmd[-1])
+
+    def test_suite_program(self):
+        t = self.app / "tests"
+        (t / "a.cut").write_text('       TESTSUITE "x"\n       PROGRAM "../bin/app.cbl"\n')
+        self.assertEqual(cobpkg.suite_program(t / "a.cut"), (self.app / "bin" / "app.cbl").resolve())
+        (t / "b.cut").write_text('       TESTSUITE "y"\n')
+        (t / "b.cbl").write_text("")
+        self.assertEqual(cobpkg.suite_program(t / "b.cut"), (t / "b.cbl").resolve())
+
+
+@unittest.skipUnless(have("cobc") and os.environ.get("CUTLASS"), "needs cobc and $CUTLASS (cutlass.py)")
+class CutlassRunTests(Fixture):
+    compiler = "gnucobol"
+
+    def test_suite_links_dependencies_and_reports_failures(self):
+        a = Repo(self.tmp, "liba")
+        a.release("1.0.0", greeting="hi from liba")
+        self.deps(f'liba = {{ git = "{a.url}", version = "1" }}\n')
+        (self.app / "bin" / "app.cbl").write_text(
+            "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. APP.\n"
+            "       DATA DIVISION.\n       WORKING-STORAGE SECTION.\n"
+            "       01 TOTAL PIC 9(4) VALUE 0.\n"
+            "       PROCEDURE DIVISION.\n"
+            "       MAIN-PARA.\n           PERFORM ADD-TEN\n           STOP RUN.\n"
+            "       ADD-TEN.\n           CALL \"LIBA-HELLO\"\n           ADD 10 TO TOTAL.\n")
+        (self.app / "tests" / "app.cut").write_text(
+            '       TESTSUITE "app"\n       PROGRAM "../bin/app.cbl"\n\n'
+            '       TESTCASE "add ten calls the library"\n'
+            "           MOVE 5 TO TOTAL\n           PERFORM ADD-TEN\n"
+            "           EXPECT TOTAL TO BE 15\n\n"
+            '       TESTCASE "a wrong expectation fails"\n'
+            "           MOVE 0 TO TOTAL\n           PERFORM ADD-TEN\n"
+            "           EXPECT TOTAL TO BE 11\n")
+        code, out, err = run("test", "-c", self.compiler, "-v", "--junit", "j.xml", cwd=self.app)
+        self.assertNotEqual(code, 0, out + err)
+        junit = (self.app / "j.xml").read_text()
+        self.assertIn('tests="2"', junit)
+        self.assertIn('failures="1"', junit)
+        self.assertIn("add ten calls the library", junit)
+
+
 @unittest.skipUnless(have("gcobol", "gcobol-16", "gcobol-15"), "gcobol not installed")
 class GcobolBuildTests(BuildTests):
+    compiler = "gcobol"
+
+
+@unittest.skipUnless(have("gcobol", "gcobol-16", "gcobol-15") and os.environ.get("CUTLASS"),
+                     "needs gcobol and $CUTLASS")
+class GcobolCutlassRunTests(CutlassRunTests):
     compiler = "gcobol"
 
 
