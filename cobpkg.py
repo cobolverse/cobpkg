@@ -4,7 +4,7 @@
 One file, Python 3.11+ standard library only. See README.md.
 
     cobpkg new hello            # create a package
-    cobpkg add cobstd --git https://github.com/iladin/cobstd --version ^0.1
+    cobpkg add cobstd --git https://github.com/cobolverse/cobstd --version ^0.1
     cobpkg build                # resolve, lock, fetch, compile
     cobpkg run                  # build and run bin/<name>.cbl
     cobpkg test                 # build and run tests/*.cbl and tests/*.cut
@@ -785,7 +785,7 @@ license = "MIT"
 format = "fixed"          # fixed | free | auto: how this package's sources are compiled
 
 [dependencies]
-# cobstd = {{ git = "https://github.com/iladin/cobstd", version = "^0.1" }}
+# cobstd = {{ git = "https://github.com/cobolverse/cobstd", version = "^0.1" }}
 """
 
 TEMPLATE_MAIN = """      *> {name}: built with cobpkg
@@ -994,15 +994,15 @@ def cmd_test(args):
 
 
 # --------------------------------------------------------------------------
-# cutlass suites (tests/*.cut): https://github.com/iladin/cutlass
+# cutlass suites (tests/*.cut): https://github.com/cobolverse/cutlass
 # --------------------------------------------------------------------------
 
-CUTLASS_GIT = "https://github.com/iladin/cutlass"
+CUTLASS_GIT = "https://github.com/cobolverse/cutlass"
 
 
 def find_cutlass(m: Manifest, args) -> list[str]:
     """The command that runs cutlass: --cutlass, $CUTLASS, [test] cutlass in
-    the manifest, cutlass on PATH, or else iladin/cutlass fetched into the
+    the manifest, cutlass on PATH, or else cobolverse/cutlass fetched into the
     git cache."""
     py = [sys.executable or "python3"]
     given = getattr(args, "cutlass", None) or os.environ.get("CUTLASS")

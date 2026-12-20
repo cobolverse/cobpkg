@@ -5,4 +5,4 @@ description = "cobpkg example: read a JSON order with cobstd and print an invoic
 format = "fixed"
 
 [dependencies]
-cobstd = { git = "https://github.com/iladin/cobstd", version = "^0.1" }
+cobstd = { git = "https://github.com/cobolverse/cobstd", version = "^0.1" }
