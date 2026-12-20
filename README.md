@@ -12,11 +12,11 @@ version you locked:
 
 ```console
 $ cobpkg new invoices && cd invoices
-$ cobpkg add cobstd --git https://github.com/iladin/cobstd
-      Adding cobstd (git = "https://github.com/iladin/cobstd", version = "^0.1")
-     Locking cobstd v0.1.0 (https://github.com/iladin/cobstd#ed833b9d7d1c)
+$ cobpkg add cobstd --git https://github.com/cobolverse/cobstd
+      Adding cobstd (git = "https://github.com/cobolverse/cobstd", version = "^0.1")
+     Locking cobstd v0.1.0 (https://github.com/cobolverse/cobstd#ed833b9d7d1c)
 $ cobpkg run
-   Compiling cobstd v0.1.0 (https://github.com/iladin/cobstd#ed833b9d7d1c)
+   Compiling cobstd v0.1.0 (https://github.com/cobolverse/cobstd#ed833b9d7d1c)
      Linking target/gnucobol/bin/invoices
      Running target/gnucobol/bin/invoices
 Hello from invoices!
@@ -29,7 +29,7 @@ dependencies can live in SHA-1 **or SHA-256** repositories.
 ## Install
 
 ```sh
-curl -fsSLo ~/.local/bin/cobpkg https://raw.githubusercontent.com/iladin/cobpkg/main/cobpkg.py
+curl -fsSLo ~/.local/bin/cobpkg https://raw.githubusercontent.com/cobolverse/cobpkg/main/cobpkg.py
 chmod +x ~/.local/bin/cobpkg
 ```
 
@@ -72,7 +72,7 @@ version = "0.1.0"          # semver; a git tag vX.Y.Z publishes it
 format = "fixed"           # fixed | free | auto: how THIS package compiles
 
 [dependencies]
-cobstd  = { git = "https://github.com/iladin/cobstd", version = "^0.1" }
+cobstd  = { git = "https://github.com/cobolverse/cobstd", version = "^0.1" }
 legacy  = { git = "https://example.com/team/legacy.git", tag = "release-7" }
 pinned  = { git = "https://example.com/team/pinned.git", rev = "9f1c2e4" }
 nightly = { git = "https://example.com/team/nightly.git", branch = "main" }
@@ -86,7 +86,7 @@ gnucobol-flags = ["-std=ibm"]
 gcobol-flags = ["-dialect", "ibm"]
 
 [test]                     # which cutlass runs tests/*.cut (optional)
-cutlass = { git = "https://github.com/iladin/cutlass", rev = "a47dd94048e5" }
+cutlass = { git = "https://github.com/cobolverse/cutlass", rev = "a47dd94048e5" }
 ```
 
 Each package compiles with its own `format` and flags, so a free-format
@@ -134,7 +134,7 @@ default compiler, `COBC` / `GCOBOL` to pick the executables, and `COBPKG_HOME`
 - **`tests/NAME.cbl`** is a main program. It passes if it exits 0, prints no
   line starting `FAIL`, and its output matches `tests/NAME.out` when that
   file exists.
-- **`tests/NAME.cut`** is a [cutlass](https://github.com/iladin/cutlass) suite:
+- **`tests/NAME.cut`** is a [cutlass](https://github.com/cobolverse/cutlass) suite:
   unit tests that `PERFORM` a program's own paragraphs and `EXPECT` its
   `WORKING-STORAGE`, with no changes to the program.
 
@@ -157,7 +157,7 @@ file with both kinds of test.
 
 cutlass comes from `--cutlass PATH`, then `$CUTLASS`, then `[test] cutlass` in
 the manifest (a path, or a git source pinned by `rev`, `tag` or `branch`), then
-`cutlass` on `PATH`, and otherwise the latest iladin/cutlass, fetched into the
+`cutlass` on `PATH`, and otherwise the latest cobolverse/cutlass, fetched into the
 git cache. Pin a `rev` for reproducible CI. (cutlass's repository uses SHA-256
 object ids, which cobpkg fetches like any other.)
 
@@ -198,4 +198,4 @@ The suite builds real SHA-1 and SHA-256 git repositories as fixtures and, when
 `cobc` or `gcobol` is installed, compiles and runs programs against them. CI
 runs it on GnuCOBOL 3.1 (Ubuntu 24.04), GnuCOBOL 3.2 and gcobol 16.2
 (Ubuntu 26.10), and builds `examples/order-report` against the published
-[cobstd](https://github.com/iladin/cobstd).
+[cobstd](https://github.com/cobolverse/cobstd).
