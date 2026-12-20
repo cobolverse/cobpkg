@@ -15,7 +15,7 @@ jobs:
           - name: GnuCOBOL 3.2 + gcobol 16.2 (Ubuntu 26.10)
             image: ubuntu:26.10
             gcobol: "16"
-    uses: cobolverse/.github/.github/workflows/cobol-ci.yml@shared-ci
+    uses: cobolverse/.github/.github/workflows/cobol-ci.yml@main
     with:
       name: tests, ${{ matrix.name }}
       container: ${{ matrix.image }}
@@ -34,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         compiler: [gnucobol, gcobol]
-    uses: cobolverse/.github/.github/workflows/cobol-ci.yml@shared-ci
+    uses: cobolverse/.github/.github/workflows/cobol-ci.yml@main
     with:
       name: order-report on ${{ matrix.compiler }}
       container: ubuntu:26.10
