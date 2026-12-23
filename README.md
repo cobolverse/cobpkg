@@ -1,5 +1,7 @@
 # cobpkg
 
+**[cobolverse.github.io/cobpkg](https://cobolverse.github.io/cobpkg/)**: how it works, and a place to try version requirements.
+
 **A cargo-style package manager for COBOL.** A manifest, a lockfile,
 dependencies straight from git, and copybooks that resolve to the exact
 version you locked:

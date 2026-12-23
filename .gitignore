@@ -1,3 +1,5 @@
 __pycache__/
 /target/
 /.cobpkg/
+_site/
+node_modules/
