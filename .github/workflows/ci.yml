@@ -5,49 +5,45 @@ on:
 
 jobs:
   unit:
-    name: tests, ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    container: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: GnuCOBOL 3.1 (Ubuntu 24.04)
             image: ubuntu:24.04
-            packages: gnucobol3
+            gcobol: ""
           - name: GnuCOBOL 3.2 + gcobol 16.2 (Ubuntu 26.10)
             image: ubuntu:26.10
-            packages: gnucobol3 gcobol-16
-    steps:
-      - name: Install
-        run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3 ca-certificates ${{ matrix.packages }}
-      - uses: actions/checkout@v4
-      - name: Get cutlass
-        run: git clone --depth 1 https://github.com/cobolverse/cutlass /tmp/cutlass
-      - name: Unit tests (SHA-1 and SHA-256 git fixtures, real compiles, cutlass)
-        env:
-          CUTLASS: /tmp/cutlass/cutlass.py
-        run: python3 -m unittest discover -s tests -v
+            gcobol: "16"
+    uses: cobolverse/.github/.github/workflows/cobol-ci.yml@main
+    with:
+      name: tests, ${{ matrix.name }}
+      container: ${{ matrix.image }}
+      gnucobol: true
+      gcobol: ${{ matrix.gcobol }}
+      apt: python3
+      tools: cutlass
+      tools-dir: /tmp
+      env: |
+        CUTLASS=/tmp/cutlass/cutlass.py
+      # SHA-1 and SHA-256 git fixtures, real compiles, cutlass
+      run: python3 -m unittest discover -s tests -v
 
   example:
-    name: order-report on ${{ matrix.compiler }}
-    runs-on: ubuntu-latest
-    container: ubuntu:26.10
     strategy:
       fail-fast: false
       matrix:
         compiler: [gnucobol, gcobol]
-    steps:
-      - name: Install
-        run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git python3 ca-certificates gnucobol3 gcobol-16
-      - uses: actions/checkout@v4
-      - name: Fetch cobstd from GitHub, build and run
-        working-directory: examples/order-report
-        run: |
-          python3 ../../cobpkg.py tree
-          python3 ../../cobpkg.py run -c ${{ matrix.compiler }} > out.txt
-          diff -u expected.txt out.txt
+    uses: cobolverse/.github/.github/workflows/cobol-ci.yml@main
+    with:
+      name: order-report on ${{ matrix.compiler }}
+      container: ubuntu:26.10
+      gnucobol: true
+      gcobol: "16"
+      apt: python3
+      # fetch cobstd from GitHub, build and run
+      run: |
+        cd examples/order-report
+        python3 ../../cobpkg.py tree
+        python3 ../../cobpkg.py run -c ${{ matrix.compiler }} > out.txt
+        diff -u expected.txt out.txt
